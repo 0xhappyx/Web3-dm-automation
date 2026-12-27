@@ -3,6 +3,7 @@
 import axios from "axios";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import StatusIndicator from "@/components/status-indicator";
 
 type PageOption = { id: string; name: string };
 type PageList = { pages: PageOption[] } | { error: string };
@@ -29,9 +30,11 @@ export default function ConnectFacebook({
     !facebookPage && searchParams.get("facebook") === "select-page";
 
   const [pageList, setPageList] = useState<PageList | null>(null);
-  const [pageId, setPageId] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const [pageId, setPageId] = useState<string>("");
+  const [saving, setSaving] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string>("");
+  const [disconnecting, setDisconnecting] = useState<boolean>(false);
+  const [disconnectError, setDisconnectError] = useState<string>("");
 
   useEffect(() => {
     if (!choosing) return;
@@ -76,12 +79,66 @@ export default function ConnectFacebook({
     }
   }
 
+  async function handleDisconnectFacebook() {
+    if (!facebookPage || disconnecting) return;
+
+    const confirmed = window.confirm(
+      "Disconnect Facebook? Your Facebook automations will be paused and stored message receipts will be removed.",
+    );
+
+    if (!confirmed) return;
+
+    setDisconnecting(true);
+    setDisconnectError("");
+
+    try {
+      const { data } = await axios.delete<{
+        success: boolean;
+      }>(connectUrl);
+
+      if (data?.success !== true) {
+        throw new Error("Disconnection not confirmed");
+      }
+
+      window.location.replace("/connect");
+    } catch (err) {
+      setDisconnectError(getError(err, "Failed to disconnect Facebook"));
+
+      setDisconnecting(false);
+    }
+  }
+
   return (
     <div className="rounded-xl border border-card-border bg-card-bg p-6">
       <p className="font-medium">Facebook Messenger</p>
 
       {facebookPage ? (
-        <p className="text-sm text-muted">Connected · {facebookPage.name}</p>
+        <div className="mt-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">
+              Connected · {facebookPage.name}
+            </p>
+
+            <div className="flex items-center gap-3">
+              <StatusIndicator isActive={true} activeLabel="Connected" />
+
+              <button
+                type="button"
+                onClick={handleDisconnectFacebook}
+                disabled={disconnecting}
+                className="rounded-lg border border-red-500/30 px-4 py-2 text-sm font-medium text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"
+              >
+                {disconnecting ? "Disconnecting..." : "Disconnect"}
+              </button>
+            </div>
+          </div>
+
+          {disconnectError && (
+            <p role="alert" className="text-sm text-red-500">
+              {disconnectError}
+            </p>
+          )}
+        </div>
       ) : (
         <div className="mt-3 space-y-3">
           {choosing && !pageList && <p role="status">Loading Pages…</p>}
