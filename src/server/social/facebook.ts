@@ -73,6 +73,17 @@ export async function sendFacebookDM({
     return data;
   } catch (err) {
     if (axios.isAxiosError(err)) {
+      const metaError = err.response?.data?.error;
+
+      console.error("[facebook-send] Meta request failed", {
+        status: err.response?.status,
+        code: metaError?.code,
+        subcode: metaError?.error_subcode,
+        type: metaError?.type,
+        traceId: metaError?.fbtrace_id,
+        transportCode: err.code,
+      });
+
       throw new Error("Facebook Messenger API request failed");
     }
 
@@ -167,3 +178,43 @@ export async function getFacebookPages(
 
   return [...pages.values()];
 }
+
+// info does my func. need ?
+// func. asynchronous ? yes, becoz communicating metas external api. response won't be available immediately, need asynchronous func.
+// trust the incoming parameters ?
+// face. api endpoint should i call ?
+// making the post request ?
+// webhook events do i need ?
+// face. know that i am authorized ?
+// face. takes too long to respond ?
+// server redirects my request ?
+// response should i expect ?
+// tell ts what response i expect ?
+// subscription fails ?
+
+export async function subscribeFacebookPage(
+  pageId: string,
+  pageAccessToken: string,
+): Promise<void> {
+  if (!/^\d+$/.test(pageId) || !pageAccessToken) {
+    throw new Error("Invalid Facebook Page ID");
+  }
+
+  const { data } = await axios.post<{
+    success?: boolean | string;
+  }>(`${GRAPH_API_BASE_URL}/${pageId}/subscribed_apps`, null, {
+    params: {
+      subscribed_fields: "messages",
+    },
+    headers: {
+      Authorization: `Bearer ${pageAccessToken}`,
+    },
+    timeout: 10_000,
+    maxRedirects: 0,
+  });
+
+  if (data?.success !== true && data?.success !== "true") {
+    throw new Error("Facebook Page Subscription failed");
+  }
+}
+
