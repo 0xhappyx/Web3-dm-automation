@@ -218,3 +218,40 @@ export async function subscribeFacebookPage(
   }
 }
 
+export async function unsubscribeFacebookPage(
+  pageId: string,
+): Promise<void> {
+  const appId = process.env.META_APP_ID;
+  const appSecret = process.env.META_APP_SECRET;
+
+  if (!/^\d+$/.test(pageId)) {
+    throw new Error("Invalid Facebook Page ID");
+  }
+
+  if (!appId || !appSecret) {
+    throw new Error("Facebook app is not configured");
+  }
+
+  const appAccessToken = `${appId}|${appSecret}`;
+
+  const { data } = await axios.delete<{
+    success?: boolean;
+    messaging_success?: boolean;
+  }>(
+    `${GRAPH_API_BASE_URL}/${pageId}/subscribed_apps`,
+    {
+      headers: {
+        Authorization: `Bearer ${appAccessToken}`,
+      },
+      timeout: 10_000,
+      maxRedirects: 0,
+    },
+  );
+
+  if (
+    data?.success !== true ||
+    data?.messaging_success === false
+  ) {
+    throw new Error("Facebook Page unsubscription not confirmed");
+  }
+}
