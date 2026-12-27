@@ -5,6 +5,7 @@ import { prisma } from "@/server/prisma";
 import {
   getFacebookPages,
   getLongLivedFacebookUserToken,
+  subscribeFacebookPage,
 } from "@/server/social/facebook";
 import { decryptToken, encryptToken } from "@/server/utils/encryption";
 import {
@@ -111,6 +112,34 @@ export const POST = withWalletAuth(async (req, session) => {
   if (!page) return json({ error: "This Page is unavailable" }, 403);
 
   try {
+    // Does this user already have a Facebook Page?
+    // Is this Page already connected to another user?
+    // Do I need the entire database record?
+    // What should happen if a connection already exists?
+    // How do I subscribe the Page to my webhook?
+    // if Meta's API fails?
+    // should I save the connection?
+    // if two requests arrive simultaneously?
+    const existingPage = await prisma.facebookPage.findFirst({
+      where: {
+        OR: [{ userId }, { pageId: page.id }],
+      },
+      select: { id: true },
+    });
+
+    if (existingPage) {
+      return json({ error: "A Facebook Page connection already exists" }, 409);
+    }
+
+    try {
+      await subscribeFacebookPage(page.id, page.accessToken);
+    } catch {
+      return json(
+        { error: "Could not subscribe Facebook Page to webhook" },
+        502,
+      );
+    }
+
     const savedPage = await prisma.facebookPage.create({
       data: {
         userId,
