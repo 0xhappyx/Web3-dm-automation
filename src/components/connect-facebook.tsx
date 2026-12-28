@@ -26,8 +26,7 @@ export default function ConnectFacebook({
   facebookPage: { name: string } | null;
 }) {
   const searchParams = useSearchParams();
-  const choosing =
-    !facebookPage && searchParams.get("facebook") === "select-page";
+  const choosing = searchParams.get("facebook") === "select-page";
 
   const [pageList, setPageList] = useState<PageList | null>(null);
   const [pageId, setPageId] = useState<string>("");
@@ -112,7 +111,7 @@ export default function ConnectFacebook({
     <div className="rounded-xl border border-card-border bg-card-bg p-6">
       <p className="font-medium">Facebook Messenger</p>
 
-      {facebookPage ? (
+      {facebookPage && !choosing ? (
         <div className="mt-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
@@ -121,6 +120,14 @@ export default function ConnectFacebook({
 
             <div className="flex items-center gap-3">
               <StatusIndicator isActive={true} activeLabel="Connected" />
+              <button
+                type="button"
+                disabled={disconnecting}
+                onClick={() => window.location.assign(connectUrl)}
+                className="rounded-lg border border-blue-500/30 px-4 py-2 text-sm font-medium text-blue-500 transition hover:bg-blue-500/10 disabled:opacity-50"
+              >
+                Reconnect
+              </button>
 
               <button
                 type="button"
@@ -181,7 +188,11 @@ export default function ConnectFacebook({
                   disabled={!pageId || saving}
                   className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
                 >
-                  {saving ? "Saving…" : "Save Page"}
+                  {saving
+                    ? "Saving…"
+                    : facebookPage
+                      ? "Reconnect Page"
+                      : "Save Page"}
                 </button>
                 {saveError && (
                   <p role="alert" className="text-sm text-red-500">
