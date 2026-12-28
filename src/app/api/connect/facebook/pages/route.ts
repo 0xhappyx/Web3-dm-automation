@@ -71,10 +71,32 @@ export const GET = withWalletAuth(async (_req, session) => {
   }
 
   try {
-    // Retrieve the facebook page
+    // // Retrieve the facebook page
+    // const pages = await getFacebookPages(token);
+    // return json({
+    //   pages: pages.map(({ id, name }) => ({ id, name })),
+    // });
+
+    // Restricting reconnection to the existing Page
+
+    // retrieve the FB page ?
+    // checking existing FB connection ?
     const pages = await getFacebookPages(token);
+
+    const connectedPage = await prisma.facebookPage.findUnique({
+      where: { userId: session.user.id },
+      select: { pageId: true },
+    });
+
+    const availablePages = connectedPage
+      ? pages.filter(({ id }) => id === connectedPage.pageId)
+      : pages;
+
     return json({
-      pages: pages.map(({ id, name }) => ({ id, name })),
+      pages: availablePages.map(({ id, name }) => ({
+        id,
+        name,
+      })),
     });
   } catch {
     return json({ error: "Could not retrieve Facebook Pages" }, 502);
@@ -124,12 +146,17 @@ export const POST = withWalletAuth(async (req, session) => {
       where: {
         OR: [{ userId }, { pageId: page.id }],
       },
-      select: { id: true },
+      select: { id: true, userId: true, pageId: true, updatedAt: true },
     });
 
-    if (existingPage) {
+    if (
+      existingPage &&
+      (existingPage.userId !== userId || existingPage.pageId !== page.id)
+    ) {
       return json({ error: "A Facebook Page connection already exists" }, 409);
     }
+
+    const encryptedToken = encryptToken(page.accessToken);
 
     try {
       await subscribeFacebookPage(page.id, page.accessToken);
@@ -140,17 +167,32 @@ export const POST = withWalletAuth(async (req, session) => {
       );
     }
 
-    const savedPage = await prisma.facebookPage.create({
-      data: {
-        userId,
-        pageId: page.id,
-        name: page.name,
-        encryptedToken: encryptToken(page.accessToken),
-      },
-      select: { pageId: true, name: true },
-    });
+    const savedPage = existingPage
+      ? await prisma.facebookPage.update({
+          where: {
+            id: existingPage.id,
+            userId,
+            pageId: page.id,
+            updatedAt: existingPage.updatedAt,
+          },
+          data: {
+            name: page.name,
+            encryptedToken,
+          },
+          select: { pageId: true, name: true },
+        })
+      : await prisma.facebookPage.create({
+          data: {
+            userId,
+            pageId: page.id,
+            name: page.name,
+            encryptedToken: encryptToken(page.accessToken),
+          },
+          select: { pageId: true, name: true },
+        });
 
-    const response = json({ page: savedPage }, 201);
+    const response = json({ page: savedPage }, existingPage ? 200 : 201);
+
     response.cookies.set(FACEBOOK_PENDING_COOKIE, "", {
       httpOnly: true,
       secure: true,
@@ -161,6 +203,15 @@ export const POST = withWalletAuth(async (req, session) => {
 
     return response;
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return json(
+        { error: "Facebook connection changed. Please reconnect." },
+        409,
+      );
+    }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
