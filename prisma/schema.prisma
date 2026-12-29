@@ -16,13 +16,14 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  accounts       Account[]
-  sessions       Session[]
-  automations    Automation[]
-  subscription   Subscription?
-  telegramBot    TelegramBot?
-  youtubeChannel YoutubeChannel?
-  facebookPage   FacebookPage?
+  accounts         Account[]
+  sessions         Session[]
+  automations      Automation[]
+  subscription     Subscription?
+  telegramBot      TelegramBot?
+  youtubeChannel   YoutubeChannel?
+  facebookPage     FacebookPage?
+  instagramAccount InstagramAccount?
 
   @@map("user")
 }
@@ -167,7 +168,40 @@ model FacebookMessageReceipt {
   createdAt DateTime              @default(now())
   updatedAt DateTime              @updatedAt
 
-  page FacebookPage @relation(fields: [pageId],references: [pageId],onDelete: Cascade)
+  page FacebookPage @relation(fields: [pageId], references: [pageId], onDelete: Cascade)
 
   @@id([pageId, messageId])
+}
+
+model InstagramAccount {
+  id                 String                    @id @default(cuid(2))
+  userId             String                    @unique
+  instagramAccountId String                    @unique
+  clientBusinessId   String
+  username           String
+  encryptedToken     String
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  messageReceipts    InstagramMessageReceipt[]
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum InstagramMessageStatus {
+  CLAIMED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model InstagramMessageReceipt {
+  instagramAccountId String
+  messageId          String
+  status             InstagramMessageStatus @default(CLAIMED)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  account InstagramAccount @relation(fields: [instagramAccountId], references: [instagramAccountId], onDelete: Cascade)
+
+  @@id([instagramAccountId, messageId])
 }
