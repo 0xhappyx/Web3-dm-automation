@@ -42,11 +42,97 @@ export async function getInstagramBusinessId(
     }
 
     return businessId;
-  } catch (error) {
-    if (axios.isAxiosError(error)) {
+  } catch (err) {
+    if (axios.isAxiosError(err)) {
       throw new Error("Could not retrieve Instagram business ID");
     }
 
-    throw error;
+    throw err;
   }
+}
+
+// defined the insta acc type ?
+// defined the API res. type ?
+// defined the asynchronous function ?
+// validated the access token ?
+// map for unique accounts ?
+// set to track cursors ?
+// set timeout for the entire operation ?
+// created the pagination cursor variable ?
+// started pagination loop ?
+// req. the assigned Insta acc ?
+// validated the response array ?
+// iterate through the accounts ?
+// validated each acc ?
+// stored the validated acc ?
+// retrieve the next pagination cursor ?
+
+type InstagramAccounts = {
+  id: string;
+  username: string;
+};
+
+type InstagramAccountsResponse = {
+  data?: InstagramAccounts[];
+  paging?: {
+    next?: string;
+    cursors?: {
+      after?: string;
+    };
+  };
+};
+
+export async function getInstagramAccounts(
+  accessToken: string,
+): Promise<InstagramAccounts[]> {
+  if (!accessToken.trim()) {
+    throw new Error("Instagram access token is required");
+  }
+
+  const accounts = new Map<string, InstagramAccounts>();
+  const visitedCursors = new Set<string>();
+  const signal = AbortSignal.timeout(12_000);
+
+  let after: string | undefined;
+
+  do {
+    const { data } = await axios.get<InstagramAccountsResponse>(
+      `${GRAPH_API_BASE_URL}/me/assigned_instagram_accounts`,
+      {
+        params: {
+          fields: "id,username",
+          limit: 100,
+          after,
+        },
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        signal,
+        maxRedirects: 0,
+      },
+    );
+
+    if (!Array.isArray(data?.data)) {
+      throw new Error("Invalid Instagram accounts response");
+    }
+
+    for (const account of data.data) {
+      if (
+        account &&
+        typeof account.id === "string" &&
+        /^\d+$/.test(account.id) &&
+        typeof account.username === "string" &&
+        account.username.trim()
+      ) {
+        accounts.set(account.id, {
+          id: account.id,
+          username: account.username,
+        });
+      }
+    }
+
+    after = data.paging?.next
+      ? data.paging.cursors?.after
+      : undefined;
+  } while (after);
 }
