@@ -66,6 +66,10 @@ export async function getInstagramBusinessId(
 // validated each acc ?
 // stored the validated acc ?
 // retrieve the next pagination cursor ?
+// validated the cursor ?
+// remember the cursor ?
+// return the acc as an array ?
+// handled the errors ?
 
 type InstagramAccounts = {
   id: string;
@@ -95,44 +99,60 @@ export async function getInstagramAccounts(
 
   let after: string | undefined;
 
-  do {
-    const { data } = await axios.get<InstagramAccountsResponse>(
-      `${GRAPH_API_BASE_URL}/me/assigned_instagram_accounts`,
-      {
-        params: {
-          fields: "id,username",
-          limit: 100,
-          after,
+  try {
+    do {
+      const { data } = await axios.get<InstagramAccountsResponse>(
+        `${GRAPH_API_BASE_URL}/me/assigned_instagram_accounts`,
+        {
+          params: {
+            fields: "id,username",
+            limit: 100,
+            after,
+          },
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          signal,
+          maxRedirects: 0,
         },
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-        signal,
-        maxRedirects: 0,
-      },
-    );
+      );
 
-    if (!Array.isArray(data?.data)) {
-      throw new Error("Invalid Instagram accounts response");
-    }
-
-    for (const account of data.data) {
-      if (
-        account &&
-        typeof account.id === "string" &&
-        /^\d+$/.test(account.id) &&
-        typeof account.username === "string" &&
-        account.username.trim()
-      ) {
-        accounts.set(account.id, {
-          id: account.id,
-          username: account.username,
-        });
+      if (!Array.isArray(data?.data)) {
+        throw new Error("Invalid Instagram accounts response");
       }
+
+      for (const account of data.data) {
+        if (
+          account &&
+          typeof account.id === "string" &&
+          /^\d+$/.test(account.id) &&
+          typeof account.username === "string" &&
+          account.username.trim()
+        ) {
+          accounts.set(account.id, {
+            id: account.id,
+            username: account.username,
+          });
+        }
+      }
+
+      after = data.paging?.next ? data.paging.cursors?.after : undefined;
+
+      if (
+        data.paging?.next &&
+        (typeof after !== "string" || !after || visitedCursors.has(after))
+      ) {
+        throw new Error("Invalid Instagram accounts pagination");
+      }
+
+      if (after) visitedCursors.add(after);
+    } while (after);
+    return [...accounts.values()];
+  } catch (err) {
+    if (axios.isAxiosError(err)) {
+      throw new Error("Could not retrieve Instagram accounts");
     }
 
-    after = data.paging?.next
-      ? data.paging.cursors?.after
-      : undefined;
-  } while (after);
+    throw err;
+  }
 }
