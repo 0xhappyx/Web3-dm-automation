@@ -1,3 +1,4 @@
+import axios from "axios";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { encryptToken, decryptToken } from "@/server/utils/encryption";
 
@@ -6,6 +7,12 @@ export const INSTAGRAM_CALLBACK_PATH = "/api/connect/instagram/callback";
 export const INSTAGRAM_STATE_COOKIE = "instagram_oauth_state";
 
 export const INSTAGRAM_STATE_MAX_AGE = 600;
+
+export const INSTAGRAM_PENDING_COOKIE = "instagram_pending_connection";
+
+export const INSTAGRAM_PENDING_PATH = "/api/connect/instagram";
+
+export const INSTAGRAM_PENDING_MAX_AGE = 600;
 
 type InstagramOAuthState = {
   purpose: string;
@@ -108,5 +115,37 @@ export function verifyInstagramOAuthState(
   } catch {
     // rejected failed verification safely
     return false;
+  }
+}
+
+export async function exchangeInstagramCode(code: string): Promise<string> {
+  const appId = process.env.META_APP_ID;
+  const appSecret = process.env.META_APP_SECRET;
+
+  if (!appId || !appSecret || !code.trim()) {
+    throw new Error("Instagram token exchange is not configured");
+  }
+
+  try {
+    const { data } = await axios.get<{
+      access_token?: unknown;
+    }>("https://graph.facebook.com/v27.0/oauth/access_token", {
+      params: {
+        client_id: appId,
+        client_sceret: appSecret,
+        redirect_uri: getInstagramRedirectUri().toString(),
+        code,
+      },
+      timeout: 8_000,
+      maxRedirects: 0,
+    });
+
+    if (typeof data?.access_token !== "string" || !data.access_token.trim()) {
+      throw new Error("Invalid Instagram token respond");
+    }
+
+    return data.access_token;
+  } catch {
+    throw new Error("Instagram authorization code exchange failed");
   }
 }
