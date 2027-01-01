@@ -45,6 +45,13 @@ function finalize(response: NextResponse, keepPending = false) {
   return response;
 }
 
+// handeled Meta's insta OAuth callback after verifying the user's wallet authentication ?
+// generated the expected callback URL and read the incoming req. URL?
+// Make sure that the callback request comes from the expected application origin ?
+// read the OAuth state the authorization code returned by Meta ?
+// read the encrypted OAuth state stored in the browser cookie?
+// verified the OAuth state against the authenticated user and session?
+// rejected the callback if the OAuth state is invalid or expired?
 
 
 export const GET = withWalletAuth(async (req, session) => {
@@ -57,6 +64,29 @@ export const GET = withWalletAuth(async (req, session) => {
         NextResponse.json(
           { error: "Invalid callback origin" },
           { status: 400 },
+        ),
+      );
+    }
+
+    const params = requestUrl.searchParams;
+    const state = params.get("state") ?? "";
+    const code = params.get("code");
+
+    const cookieStore = await cookies();
+    const encryptedState = cookieStore.get(INSTAGRAM_STATE_COOKIE)?.value ?? "";
+
+    const isValid = verifyInstagramOAuthState(
+      encryptedState,
+      state,
+      session.user.id,
+      session.session.id,
+    );
+
+    if (!isValid) {
+      return finalize(
+        NextResponse.json(
+          { error: "Invalid or expired OAuth state" },
+          { status: 403 },
         ),
       );
     }
