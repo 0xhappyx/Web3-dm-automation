@@ -52,7 +52,14 @@ function finalize(response: NextResponse, keepPending = false) {
 // read the encrypted OAuth state stored in the browser cookie?
 // verified the OAuth state against the authenticated user and session?
 // rejected the callback if the OAuth state is invalid or expired?
-
+// checked whether Meta returned an authorization error or omitted the authorization code?
+// exchanged the authorization code for an insta access token?
+// encrypted the temporary acc-selection data before storing it in a cookie?
+// make sure the encrypted cookie value does not exceed the allowed size?
+// redirected the user to the Instagram account-selection page?
+// stored the encrypted connection temporarily for the account-selection?
+// cleared the OAuth state cookie while preserving the pending connection cookie?
+// returned a generic error and clear temporary OAuth cookies if the connection fails?
 
 export const GET = withWalletAuth(async (req, session) => {
   try {
@@ -90,5 +97,56 @@ export const GET = withWalletAuth(async (req, session) => {
         ),
       );
     }
-  } catch {}
+
+    if (params.has("error") || !code) {
+      return finalize(
+        NextResponse.json(
+          { error: "Instagram authorization unsuccessful" },
+          { status: 400 },
+        ),
+      );
+    }
+
+    const accessToken = await exchangeInstagramCode(code);
+
+    if (typeof accessToken !== "string" || !accessToken.trim()) {
+      throw new Error("Invalid Instagram access token");
+    }
+
+    const pendingConnection = encryptToken(
+      JSON.stringify({
+        purpose: "instagram-account-selection",
+        userId: session.user.id,
+        sessionId: session.session.id,
+        accessToken,
+        expiresAt: Date.now() + INSTAGRAM_PENDING_MAX_AGE * 1000,
+      }),
+    );
+
+    if (pendingConnection.length > 3500) {
+      throw new Error("Pending connection exceeds cookie limit");
+    }
+
+    const response = NextResponse.redirect(
+      new URL("/connect?instagram=select-account", redirectUri.origin),
+      303,
+    );
+
+    response.cookies.set(INSTAGRAM_PENDING_COOKIE, pendingConnection, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      maxAge: INSTAGRAM_PENDING_MAX_AGE,
+      path: INSTAGRAM_PENDING_PATH,
+    });
+
+    return finalize(response, true);
+  } catch {
+    return finalize(
+      NextResponse.json(
+        { error: "Instagram connection failed" },
+        { status: 500 },
+      ),
+    );
+  }
 });
